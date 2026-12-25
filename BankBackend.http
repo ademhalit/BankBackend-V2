@@ -1,0 +1,9 @@
+@host = http://127.0.0.1:5187
+GET {{host}}/api/Musterilers/Istatistik
+Accept: application/json
+
+###
+POST {{host}}/api/Auth/giris
+Content-Type: application/json
+
+{"tcKimlikNo":"00000000001","sifre":"Demo2026"}
