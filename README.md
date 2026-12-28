@@ -4,7 +4,7 @@ ASP.NET Core 8, EF Core ve PostgreSQL ile çalışan banka otomasyonu. Müşteri
 
 ## Windows üzerinde hızlı başlangıç
 
-.NET 8 SDK ve PostgreSQL 18 sunucu araçları gerekir. İlk derleme NuGet paketlerini indirir. Arayüzdeki harici stil ve grafik kütüphaneleri için internet gerekebilir. ZIP'i çıkartıp BankBackend.sln bulunan klasörde PowerShell açın.
+.NET 8 SDK ve PostgreSQL 18 sunucu araçları gerekir. İlk derleme NuGet paketlerini indirir. Arayüz, yerel CSS ve JavaScript dosyalarını kullanır; ilk NuGet kurulumu haricinde internet gerekmez. Depoyu klonlayın veya ZIP olarak indirin ve BankBackend.sln bulunan klasörde PowerShell açın.
 
 ~~~powershell
 dotnet --list-sdks
@@ -26,7 +26,7 @@ dotnet --list-sdks
 
 İlk kurulumda Deniz'in hesabı 100.000 TL, Mert'in hesabı 2.000 TL. Transfer formunda alıcının sayısal hesap ID'sini kullanın. İlk örnekte Mert'in hesap ID'si 2.
 
-Betik yalnızca 127.0.0.1 üzerinde ayrı bir PostgreSQL örneği başlatır. Varsayılan veritabanı portu 55482. Mevcut BankDb'ye bağlanmaz. Veriler .local altında korunur. PostgreSQL parolası rastgele üretilir ve Windows kullanıcı hesabına bağlı şifreli biçimde saklanır. .local klasörünü paylaşmayın. -Check üç sayfayı, iki rolün girişini ve istatistikleri sınayıp açtığı süreçleri kapatır. Aynı klasörde eşzamanlı iki demo çalıştırmayın.
+Betik yalnızca 127.0.0.1 üzerinde ayrı bir PostgreSQL örneği başlatır. Varsayılan veritabanı portu 55482. Mevcut BankDb'ye bağlanmaz. Veriler .local altında korunur. PostgreSQL parolası rastgele üretilir ve Windows kullanıcı hesabına bağlı şifreli biçimde saklanır. .local klasörünü paylaşmayın. -Check ayrı bir test ortamında iki rolü, yetkilendirmeyi, transfer bütünlüğünü ve üç CRUD nesnesini sınayıp açtığı süreçleri kapatır. Aynı klasörde eşzamanlı iki demo çalıştırmayın.
 
 ## Elle kurulum
 
@@ -43,4 +43,23 @@ Yerel ortamda ConnectionStrings__BankConnection değişkenini Npgsql bağlantı 
 
 Her özellik için ayrı dal açın. Örnek komut `git switch -c feature/risk-inceleme`. Değişiklikleri pull request ile inceleyin. Yeni bir makineye taşırken sadece Git'in takip ettiği kaynakları paylaşın.
 
-API tarafında rol ve hesap sahipliği denetimleri eksik. Tarayıcıdaki rol bilgisine güvenmeyin. Parola saklama yöntemi üretime uygun değil. Her transfer bir bilgi kaydı, 50.000 TL üzeri bir transfer ayrıca uyarı oluşturur. Yönetici sayacı bunları birlikte sayıyor. Önerilen ilk işler sunucu tarafında yetki kontrolü, geçmişi koruyan hesap kapatma ve risk kayıtlarını kaynak işleme bağlama.
+
+## Güvenlik ve veri bütünlüğü güncellemesi
+
+- Sunucu oturumu HttpOnly cookie ile yönetilir; yönetici API'leri rol kontrolü, müşteri API'leri hesap sahipliği kontrolü kullanır. API yazma isteklerinde X-Bank-Request: 1 başlığı gerekir.
+- Parolalar ASP.NET Core Identity PBKDF2 ile saklanır. Eski SHA256 demo parolaları ilk başarılı girişte dönüştürülür. Düz metin parolalar artık kabul edilmez.
+- Transfer ve ATM hareketleri serializable transaction içinde kaydedilir; eşzamanlı çakışmalarda 409 döndürülür. Para yatırma sadece simülasyondur.
+- Hesap ve müşteri kapatma geçmişi korur; hesap bakiyesi sıfır olmalı.
+- Risk kaydı kaynak işlem numarasına bağlanır; sayaç yalnızca yüksek tutarlı uyarıları sayar. Eski risk kayıtlarında işlem bağlantısı geriye dönük tahmin edilmez.
+- Var olan izole demo için database/migrations/001_security.sql geçişi otomatik uygulanır. Yeni kurulum şemayı doğrudan içerir.
+- Demo.ps1 -Check ayrı bir test veritabanı kurar; rol, oturum, CSRF başlığı, parola gizliliği ve transfer bütünlüğünü sınar.
+
+Bu proje gerçek bankacılık için değildir. Sadece localhost ve yapay verilerle kullanın. Gerçek ödeme entegrasyonu, çok faktörlü doğrulama, üretim düzeyinde anahtar yönetimi, bağımsız güvenlik denetimi ve kapsamlı testler bulunmaz.
+
+## BMT-311 CRUD ve sube guncellemesi
+
+- Yonetici panelinde Musteriler, Hesaplar ve Subeler icin ekleme, listeleme, guncelleme ve silme islemleri bulunur. Yalnizca baglantisiz kayitlar fiziksel olarak silinir; islem gecmisi olan sifir bakiyeli hesaplar kapatilir. Sube baglantisi olan kayit silinemez.
+- Her hesap bir musteriye ve bir subeye baglidir; gecerli sube secimi zorunludur. Onceki demo hesaplari Merkez Demo Subesi ile eslestirilir.
+- Transfer API'si `CALL public.sp_paratransferi(...)` cagirir; iki hesap bakiyesi ve islem kaydi tek transaction icinde guncellenir. Risk trigger'lari ayni transaction icinde calisir.
+- Mevcut demo icin `database/migrations/002_branches_crud.sql` otomatik uygulanir; onceki veriler korunur.
+- `Demo.ps1 -Check -DbPort 55483 -WebPort 5188` ayri bir demo kumesinde uc CRUD nesnesini, yetkilendirmeyi ve transfer butunlugunu sinar.

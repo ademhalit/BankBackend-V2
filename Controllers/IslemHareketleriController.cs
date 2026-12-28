@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using BankBackend.Security;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,7 +13,7 @@ using BankBackend.Models;
 namespace BankBackend.Controllers
 {
     [Route("api/[controller]")]
-    [ApiController]
+    [ApiController, Authorize]
     public class IslemHareketleriController : ControllerBase
     {
         private readonly BankDbContext _context;
@@ -25,6 +27,7 @@ namespace BankBackend.Controllers
         [HttpGet("Musteri/{musteriId}")]
         public async Task<ActionResult<IEnumerable<object>>> GetSonIslemler(int musteriId)
         {
+            if (!User.CanAccess(musteriId)) return Forbid();
             // 1. Müşterinin hesap ID'lerini bulalım
             var musteriHesapIdleri = await _context.Hesaplars
                                                    .Where(h => h.MusteriId == musteriId)
@@ -39,8 +42,8 @@ namespace BankBackend.Controllers
             // 2. İşlemleri çek (Hem Giden Hem Gelen)
             // Include ile Müşteri bilgilerine kadar gidiyoruz ki Ad Soyad görebilelim
             var hamIslemler = await _context.IslemHareketleris
-                                         .Include(i => i.GonderenHesap).ThenInclude(h => h.Musteri)
-                                         .Include(i => i.AliciHesap).ThenInclude(h => h.Musteri)
+                                         .Include(i => i.GonderenHesap).ThenInclude(h => h!.Musteri)
+                                         .Include(i => i.AliciHesap).ThenInclude(h => h!.Musteri)
                                          .Where(i => (i.GonderenHesapId.HasValue && musteriHesapIdleri.Contains(i.GonderenHesapId.Value)) || 
                                                      (i.AliciHesapId.HasValue && musteriHesapIdleri.Contains(i.AliciHesapId.Value)))
                                          .OrderByDescending(i => i.IslemTarihi)
@@ -51,7 +54,7 @@ namespace BankBackend.Controllers
             var islemler = hamIslemler.Select(i => {
                 bool gidenPara = i.GonderenHesapId.HasValue && musteriHesapIdleri.Contains(i.GonderenHesapId.Value);
                 
-                string detayAciklama = i.Aciklama;
+                string detayAciklama = i.Aciklama ?? "";
                 
                 // Daha anlaşılır açıklama üretme
                 if (gidenPara)
@@ -92,14 +95,14 @@ namespace BankBackend.Controllers
 
         // GET: api/IslemHareketleri/GunlukIslemHacmi
         // Son 7 günün işlem sayılarını getirir (Grafik için)
-        [HttpGet("GunlukIslemHacmi")]
+        [HttpGet("GunlukIslemHacmi"), Authorize(Roles = BankIdentity.Staff)]
         public async Task<ActionResult<IEnumerable<object>>> GetGunlukIslemHacmi()
         {
             var baslangicTarihi = DateTime.UtcNow.AddDays(-7);
 
             var veriler = await _context.IslemHareketleris
                 .Where(x => x.IslemTarihi >= baslangicTarihi)
-                .GroupBy(x => x.IslemTarihi.Value.Date)
+                .GroupBy(x => x.IslemTarihi!.Value.Date)
                 .Select(g => new
                 {
                     Tarih = g.Key,

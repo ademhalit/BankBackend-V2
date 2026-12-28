@@ -1,204 +1,100 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using BankBackend.Data;
 using BankBackend.Models;
+using BankBackend.Security;
+using System.Data;
+using Npgsql;
 
-namespace BankBackend.Controllers
+namespace BankBackend.Controllers;
+public record NewAccount(int MusteriId, int? SubeId = null, string? HesapAdi = null);
+public record AccountUpdate(int SubeId, string HesapAdi);
+[Route("api/[controller]")]
+[ApiController, Authorize]
+public class HesaplarsController(BankDbContext context) : ControllerBase
 {
-    [Route("api/[controller]")]
-    [ApiController]
-    public class HesaplarsController : ControllerBase
-    {
-        private readonly BankDbContext _context;
-
-        public HesaplarsController(BankDbContext context)
-        {
-            _context = context;
-        }
-
-        // GET: api/Hesaplars
-        [HttpGet]
-        public async Task<ActionResult<IEnumerable<Hesaplar>>> GetHesaplars()
-        {
-            // Müşteri bilgisini de (Ad, Soyad vb.) veriye dahil ediyoruz
-            return await _context.Hesaplars.Include(h => h.Musteri).ToListAsync();
-        }
-
-        // GET: api/Hesaplars/5
-        [HttpGet("{id}")]
-        public async Task<ActionResult<Hesaplar>> GetHesaplar(int id)
-        {
-            var hesaplar = await _context.Hesaplars.Include(h => h.Musteri).FirstOrDefaultAsync(h => h.HesapId == id);
-
-            if (hesaplar == null)
-            {
-                return NotFound();
-            }
-
-            return hesaplar;
-        }
-
-        // YENİ: Belirli bir müşterinin tüm hesaplarını getir
-        // GET: api/Hesaplars/Musteri/1
-        [HttpGet("Musteri/{musteriId}")]
-        public async Task<ActionResult<IEnumerable<Hesaplar>>> GetHesaplarByMusteri(int musteriId)
-        {
-            var musteriHesaplari = await _context.Hesaplars
-                                                 .Include(h => h.Musteri)
-                                                 .Where(h => h.MusteriId == musteriId)
-                                                 .OrderBy(h => h.HesapId) // SIRALAMA SABİTLENDİ
-                                                 .ToListAsync();
-
-            if (musteriHesaplari == null || !musteriHesaplari.Any())
-            {
-                return NotFound("Bu müşteriye ait hesap bulunamadı.");
-            }
-
-            return musteriHesaplari;
-        }
-
-        // PUT: api/Hesaplars/5
-        // To protect from overposting attacks, see https://go.microsoft.com/fwlink/?linkid=2123754
-        [HttpPut("{id}")]
-        public async Task<IActionResult> PutHesaplar(int id, Hesaplar hesaplar)
-        {
-            if (id != hesaplar.HesapId)
-            {
-                return BadRequest();
-            }
-
-            _context.Entry(hesaplar).State = EntityState.Modified;
-
-            try
-            {
-                await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                if (!HesaplarExists(id))
-                {
-                    return NotFound();
-                }
-                else
-                {
-                    throw;
-                }
-            }
-
+    [HttpGet, Authorize(Roles = BankIdentity.Staff)]
+    public async Task<ActionResult<IEnumerable<Hesaplar>>> GetHesaplars() => await context.Hesaplars.AsNoTracking().Include(h=>h.Sube).ToListAsync();
+    [HttpGet("{id}")]
+    public async Task<ActionResult<Hesaplar>> GetHesaplar(int id) {
+        var account = await context.Hesaplars.AsNoTracking().Include(h=>h.Sube).FirstOrDefaultAsync(h => h.HesapId == id);
+        if (account is null) return NotFound();
+        if (!User.CanAccess(account.MusteriId)) return Forbid();
+        return account;
+    }
+    [HttpGet("Musteri/{musteriId}")]
+    public async Task<ActionResult<IEnumerable<Hesaplar>>> GetHesaplarByMusteri(int musteriId) {
+        if (!User.CanAccess(musteriId)) return Forbid();
+        return await context.Hesaplars.AsNoTracking().Include(h=>h.Sube).Where(h => h.MusteriId == musteriId).OrderBy(h => h.HesapId).ToListAsync();
+    }
+    [HttpPost]
+    public async Task<ActionResult<Hesaplar>> PostHesaplar(NewAccount request) {
+        if (!User.CanAccess(request.MusteriId)) return Forbid();
+        await using var tx = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        try {
+        if (!await context.Musterilers.AnyAsync(m => m.MusteriId == request.MusteriId && m.AktifMi)) return NotFound();
+        var name = string.IsNullOrWhiteSpace(request.HesapAdi) ? "Vadesiz Hesap" : request.HesapAdi.Trim();
+        if(name.Length > 50) return BadRequest("Hesap adi en fazla 50 karakter.");
+        var branchId = request.SubeId ?? await context.Subeler.OrderBy(b=>b.SubeId).Select(b=>(int?)b.SubeId).FirstOrDefaultAsync();
+        if(branchId is null || !await context.Subeler.AnyAsync(b=>b.SubeId == branchId)) return BadRequest("Gecerli sube secin.");
+        var account = new Hesaplar { MusteriId = request.MusteriId, SubeId=branchId.Value, HesapAdi=name, HesapNo = "TR" + Guid.NewGuid().ToString("N")[..18].ToUpperInvariant(), Bakiye = 0, AktifMi = true, OlusturmaTarihi = DateTime.UtcNow };
+        context.Hesaplars.Add(account);
+        await context.SaveChangesAsync();
+        await tx.CommitAsync();
+        return CreatedAtAction(nameof(GetHesaplar), new { id = account.HesapId }, account);
+        } catch (DbUpdateException) { return Conflict("Hesap acilamadi."); }
+          catch (PostgresException) { return Conflict("Hesap acilamadi."); }
+    }
+    [HttpPut("{id}"), Authorize(Roles=BankIdentity.Staff)]
+    public async Task<IActionResult> Update(int id, AccountUpdate r) {
+        if(string.IsNullOrWhiteSpace(r.HesapAdi) || r.HesapAdi.Trim().Length>50) return BadRequest("Hesap adi gecersiz.");
+        await using var tx=await context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        try {
+            var h=await context.Hesaplars.FindAsync(id); if(h is null) return NotFound();
+            if(h.AktifMi != true) return Conflict("Kapali hesap degistirilemez.");
+            if(!await context.Subeler.AnyAsync(s=>s.SubeId==r.SubeId)) return BadRequest("Sube bulunamadi.");
+            h.HesapAdi=r.HesapAdi.Trim(); h.SubeId=r.SubeId;
+            await context.SaveChangesAsync(); await tx.CommitAsync(); return NoContent();
+        } catch(DbUpdateException) {return Conflict("Hesap guncellenemedi.");} catch(PostgresException) {return Conflict("Hesap guncellenemedi.");}
+    }
+    // Demo ATM only: no external funds are moved.
+    [HttpPost("ParaYatir")]
+    public Task<IActionResult> ParaYatir(int hesapId, decimal miktar) => Atm(hesapId, miktar, true);
+    [HttpPost("ParaCek")]
+    public Task<IActionResult> ParaCek(int hesapId, decimal miktar) => Atm(hesapId, miktar, false);
+    private async Task<IActionResult> Atm(int id, decimal amount, bool deposit) {
+        if (!BankIdentity.ValidAmount(amount)) return BadRequest("Gecersiz tutar (en fazla iki ondalik basamak).");
+        await using var tx = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        try {
+            var account = await context.Hesaplars.FindAsync(id);
+            if (account is null) return NotFound();
+            if (User.CustomerId() != account.MusteriId) return Forbid();
+            if (account.AktifMi != true) return BadRequest("Hesap kapali.");
+            var balance = account.Bakiye ?? 0m;
+            if (!deposit && balance < amount) return BadRequest("Yetersiz bakiye.");
+            var next = deposit ? balance + amount : balance - amount;
+            if (next > 9999999999999.99m) return BadRequest("Bakiye limiti asildi.");
+            account.Bakiye = next;
+            context.IslemHareketleris.Add(new IslemHareketleri { AliciHesapId = deposit ? id : null, GonderenHesapId = deposit ? null : id, Miktar = amount, IslemTarihi = DateTime.UtcNow, Aciklama = deposit ? "ATM Para Yatirma" : "ATM Para Cekme" });
+            await context.SaveChangesAsync(); await tx.CommitAsync();
+            return Ok(new { YeniBakiye = next });
+        } catch (DbUpdateException) { return Conflict("Islem kaydedilemedi. Bakiyeyi kontrol edip tekrar deneyin."); }
+          catch (PostgresException) { return Conflict("Islem tamamlanamadi. Bakiyeyi kontrol edin."); }
+    }
+    [HttpDelete("{id}"), Authorize(Roles = BankIdentity.Staff)]
+    public async Task<IActionResult> DeleteHesaplar(int id) {
+        await using var tx = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        try {
+            var account = await context.Hesaplars.FindAsync(id);
+            if (account is null) return NotFound();
+            if ((account.Bakiye ?? 0) != 0) return Conflict("Yalnizca sifir bakiyeli hesap kapatilabilir.");
+            var hasHistory = await context.IslemHareketleris.AnyAsync(i=>i.GonderenHesapId==id || i.AliciHesapId==id) || await context.RiskMasasis.AnyAsync(i=>i.HesapId==id);
+            if(hasHistory) account.AktifMi=false; else context.Hesaplars.Remove(account);
+            await context.SaveChangesAsync(); await tx.CommitAsync();
             return NoContent();
-        }
-
-        // POST: api/Hesaplars
-        // To protect from overposting attacks, see https://go.microsoft.com/fwlink/?linkid=2123754
-        [HttpPost]
-        public async Task<ActionResult<Hesaplar>> PostHesaplar(Hesaplar hesaplar)
-        {
-            try
-            {
-                // Otomatik atamalar
-                if (hesaplar.OlusturmaTarihi == null)
-                {
-                    hesaplar.OlusturmaTarihi = DateTime.UtcNow;
-                }
-                
-                if (hesaplar.AktifMi == null)
-                {
-                    hesaplar.AktifMi = true;
-                }
-
-                _context.Hesaplars.Add(hesaplar);
-                await _context.SaveChangesAsync();
-
-                return CreatedAtAction("GetHesaplar", new { id = hesaplar.HesapId }, hesaplar);
-            }
-            catch (Exception ex)
-            {
-                return Problem($"Hata Detayı: {ex.Message} | İç Hata: {ex.InnerException?.Message}");
-            }
-        }
-
-        // POST: api/Hesaplars/ParaYatir
-        [HttpPost("ParaYatir")]
-        public async Task<IActionResult> ParaYatir(int hesapId, decimal miktar)
-        {
-            if (miktar <= 0) return BadRequest("Miktar 0'dan büyük olmalı.");
-
-            var hesap = await _context.Hesaplars.FindAsync(hesapId);
-            if (hesap == null) return NotFound("Hesap bulunamadı.");
-
-            // Bakiyeyi artır
-            hesap.Bakiye = (hesap.Bakiye ?? 0) + miktar;
-
-            // İşlem kaydı (ATM'den Giriş)
-            var islem = new IslemHareketleri
-            {
-                AliciHesapId = hesapId,
-                GonderenHesapId = null, // ATM/Gişe
-                Miktar = miktar,
-                IslemTarihi = DateTime.UtcNow,
-                Aciklama = "ATM Para Yatırma"
-            };
-
-            _context.IslemHareketleris.Add(islem);
-            await _context.SaveChangesAsync();
-
-            return Ok(new { Mesaj = "Para yatırıldı.", YeniBakiye = hesap.Bakiye });
-        }
-
-        // POST: api/Hesaplars/ParaCek
-        [HttpPost("ParaCek")]
-        public async Task<IActionResult> ParaCek(int hesapId, decimal miktar)
-        {
-            if (miktar <= 0) return BadRequest("Miktar 0'dan büyük olmalı.");
-
-            var hesap = await _context.Hesaplars.FindAsync(hesapId);
-            if (hesap == null) return NotFound("Hesap bulunamadı.");
-
-            if (hesap.Bakiye < miktar) return BadRequest("Yetersiz bakiye.");
-
-            // Bakiyeyi azalt
-            hesap.Bakiye -= miktar;
-
-            // İşlem kaydı (ATM'den Çıkış)
-            var islem = new IslemHareketleri
-            {
-                AliciHesapId = null, // ATM/Gişe
-                GonderenHesapId = hesapId,
-                Miktar = miktar,
-                IslemTarihi = DateTime.UtcNow,
-                Aciklama = "ATM Para Çekme"
-            };
-
-            _context.IslemHareketleris.Add(islem);
-            await _context.SaveChangesAsync();
-
-            return Ok(new { Mesaj = "Para çekildi.", YeniBakiye = hesap.Bakiye });
-        }
-
-        // DELETE: api/Hesaplars/5
-        [HttpDelete("{id}")]
-        public async Task<IActionResult> DeleteHesaplar(int id)
-        {
-            var hesaplar = await _context.Hesaplars.FindAsync(id);
-            if (hesaplar == null)
-            {
-                return NotFound();
-            }
-
-            _context.Hesaplars.Remove(hesaplar);
-            await _context.SaveChangesAsync();
-
-            return NoContent();
-        }
-
-        private bool HesaplarExists(int id)
-        {
-            return _context.Hesaplars.Any(e => e.HesapId == id);
-        }
+        } catch (DbUpdateException) { return Conflict("Hesap kapatilamadi."); }
+          catch (PostgresException) { return Conflict("Hesap kapatilamadi."); }
     }
 }
+

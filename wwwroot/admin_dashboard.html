@@ -4,121 +4,17 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BankBackend - Admin Paneli</title>
-    <!-- Bootstrap CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <!-- Google Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
-    <!-- FontAwesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-    <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    
-    <style>
-        body {
-            font-family: 'Poppins', sans-serif;
-            background-color: #f8f9fa;
-        }
-        .sidebar {
-            height: 100vh;
-            width: 260px;
-            position: fixed;
-            top: 0;
-            left: 0;
-            background: #2c3e50;
-            color: white;
-            padding-top: 20px;
-            z-index: 1000;
-        }
-        .sidebar-header {
-            text-align: center;
-            padding-bottom: 20px;
-            border-bottom: 1px solid #34495e;
-            margin-bottom: 20px;
-        }
-        .sidebar a {
-            padding: 15px 25px;
-            text-decoration: none;
-            font-size: 15px;
-            color: #bdc3c7;
-            display: block;
-            transition: 0.3s;
-            border-left: 4px solid transparent;
-        }
-        .sidebar a:hover, .sidebar a.active {
-            color: white;
-            background: #34495e;
-            border-left-color: #3498db;
-        }
-        .main-content {
-            margin-left: 260px;
-            padding: 30px;
-        }
-        .stat-card {
-            background: white;
-            border-radius: 15px;
-            padding: 25px;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            transition: transform 0.3s;
-            border-left: 5px solid #3498db;
-        }
-        .stat-card:hover {
-            transform: translateY(-5px);
-        }
-        .stat-icon {
-            width: 60px;
-            height: 60px;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 24px;
-            background: #ecf0f1;
-            color: #2c3e50;
-        }
-        .card {
-            border: none;
-            border-radius: 15px;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
-            margin-bottom: 20px;
-        }
-        .card-header {
-            background: white;
-            border-bottom: 1px solid #edf2f7;
-            padding: 20px;
-            font-weight: 600;
-            border-radius: 15px 15px 0 0 !important;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-        .btn-purple {
-            background: #8e44ad;
-            color: white;
-        }
-        .btn-purple:hover {
-            background: #732d91;
-            color: white;
-        }
-        .chart-container {
-            position: relative;
-            height: 300px;
-            width: 100%;
-        }
-    </style>
+    <link rel="stylesheet" href="bank-ui.css?v=3">
 </head>
 <body>
 
     <!-- Sidebar -->
     <div class="sidebar">
-        <div class="sidebar-header">
-            <h4><i class="fas fa-shield-alt me-2"></i>Admin Panel</h4>
-        </div>
-        <a href="#" class="nav-link active" onclick="showSection('dashboard')"><i class="fas fa-tachometer-alt me-2"></i>Genel Bakış</a>
-        <a href="#" class="nav-link" onclick="showSection('customers')"><i class="fas fa-users me-2"></i>Müşteriler</a>
-        <a href="#" class="nav-link" onclick="showSection('risk')"><i class="fas fa-exclamation-triangle me-2"></i>Risk Masası</a>
+        <div class="sidebar-header"><div class="brand"><span class="brand-mark">B</span><div>BankBackend<small>Yönetim konsolu</small></div></div></div><div class="nav-caption">Yönetim</div>
+        <a href="#" class="nav-link active" data-section="dashboard" onclick="showSection('dashboard', this, event)"><i class="fas fa-tachometer-alt me-2"></i>Genel Bakış</a>
+        <a href="#" class="nav-link" data-section="customers" onclick="showSection('customers', this, event)"><i class="fas fa-users me-2"></i>Müşteriler</a>
+        <a href="#" class="nav-link" data-section="branches" onclick="showSection('branches', this, event)"><i class="fas fa-building me-2"></i>Şubeler</a>
+        <a href="#" class="nav-link" data-section="risk" onclick="showSection('risk', this, event)"><i class="fas fa-exclamation-triangle me-2"></i>Risk Masası</a>
         <a href="#" onclick="logout()"><i class="fas fa-sign-out-alt me-2"></i>Çıkış Yap</a>
     </div>
 
@@ -126,19 +22,7 @@
     <div class="main-content">
         
         <!-- Header -->
-        <div class="d-flex justify-content-between align-items-center mb-5">
-            <div>
-                <h2 class="fw-bold text-dark">Yönetim Paneli</h2>
-                <p class="text-muted">Banka sistem durum özeti ve kontrolleri</p>
-            </div>
-            <div class="d-flex align-items-center gap-3">
-                <span class="badge bg-dark p-2" id="adminRoleBadge">ADMIN</span>
-                <div class="bg-white p-2 rounded-circle shadow-sm">
-                    <i class="fas fa-user-tie fa-2x text-secondary"></i>
-                </div>
-            </div>
-        </div>
-
+        <header class="page-head"><div><h2 id="pageTitle">Genel Bakış</h2><p id="pageSubtitle">Banka genelindeki müşteri, bakiye ve işlem istatistikleri.</p></div><div class="d-flex align-items-center gap-3"><span class="role-pill" id="adminRoleBadge">Yönetici</span><div class="avatar" aria-hidden="true">A</div></div></header>
         <!-- SECTION: DASHBOARD -->
         <div id="section-dashboard">
             <!-- İstatistik Kartları -->
@@ -184,7 +68,7 @@
             <!-- Grafik -->
              <div class="card">
                 <div class="card-header">
-                    <span><i class="fas fa-chart-line me-2"></i>Sistem Aktivitesi</span>
+                    <span><i class="fas fa-chart-line me-2"></i>Son 7 günün işlem hacmi</span>
                 </div>
                 <div class="card-body">
                      <div class="chart-container">
@@ -223,6 +107,18 @@
             </div>
         </div>
 
+        <div id="section-branches" style="display:none">
+     <section class="card branch-form-panel"><div class="card-header"><div><span id="branchFormTitle">Yeni şube ekle</span><span class="subhead">Banka şubesinin kodunu, adını ve adresini girin.</span></div></div>
+     <div class="card-body"><form id="branchForm" class="row g-3">
+       <input type="hidden" id="branchId">
+       <div class="col-md-3"><label for="branchCode" class="form-label">Şube kodu</label><input class="form-control" id="branchCode" placeholder="Örn. ANK01" maxlength="12" required></div>
+       <div class="col-md-4"><label for="branchName" class="form-label">Şube adı</label><input class="form-control" id="branchName" placeholder="Örn. Ankara Merkez" maxlength="80" required></div>
+       <div class="col-md-5"><label for="branchAddress" class="form-label">Adres</label><input class="form-control" id="branchAddress" placeholder="İlçe, şehir veya açık adres" maxlength="200" required></div>
+       <div class="col-12 form-actions"><button type="submit" id="branchSave" class="btn btn-primary">+ Şube ekle</button><button type="button" onclick="resetBranchForm()" class="btn btn-outline-secondary">Temizle</button><span id="branchStatus" class="small text-muted" role="status"></span></div>
+     </form></div></section>
+     <section class="card"><div class="card-header"><div>Kayıtlı şubeler<span class="subhead">Şube kayıtlarını görüntüleyin ve yönetin.</span></div><span class="branch-count" id="branchCount">Yükleniyor</span></div>
+       <div class="table-responsive"><table class="table table-hover mb-0"><thead><tr><th>ID</th><th>Şube kodu</th><th>Şube adı</th><th>Adres</th><th>İşlemler</th></tr></thead><tbody id="branchesBody"></tbody></table></div>
+     </section></div>
         <!-- SECTION: RISK DESK -->
         <div id="section-risk" style="display: none;">
              <div class="card border-danger">
@@ -274,7 +170,7 @@
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Şifre</label>
-                            <input type="text" class="form-control" id="newSifre" placeholder="Boş bırakılırsa TC olur">
+                            <input type="password" class="form-control" id="newSifre" minlength="8" maxlength="128" required placeholder="En az 8 karakter">
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Rol</label>
@@ -301,6 +197,11 @@
                 </div>
                 <div class="modal-body">
                     
+                    <form id="customerEditForm" class="row g-2 mb-3 align-items-end">
+                      <div class="col-md-5"><label for="editCustomerAd" class="form-label">Ad</label><input id="editCustomerAd" class="form-control" maxlength="50" required></div>
+                      <div class="col-md-5"><label for="editCustomerSoyad" class="form-label">Soyad</label><input id="editCustomerSoyad" class="form-control" maxlength="50" required></div>
+                      <div class="col-md-2"><button class="btn btn-primary w-100" type="submit">Kaydet</button></div>
+                    </form>
                     <!-- Role Management Section -->
                     <div class="card mb-4 border-warning bg-light">
                         <div class="card-body d-flex align-items-center justify-content-between py-2">
@@ -331,6 +232,12 @@
                     <div class="tab-content">
                         <!-- Accounts -->
                         <div class="tab-pane fade show active" id="tab-accounts">
+                            <form id="accountForm" class="row g-2 align-items-end mb-3 p-3 bg-light rounded">
+                              <input type="hidden" id="editAccountId">
+                              <div class="col-md-5"><label for="accountName" class="form-label">Hesap adı</label><input id="accountName" class="form-control" value="Vadesiz Hesap" maxlength="50" required></div>
+                              <div class="col-md-4"><label for="accountBranch" class="form-label">Şube</label><select id="accountBranch" class="form-select" required></select></div>
+                              <div class="col-md-3"><button type="submit" class="btn btn-success w-100" id="accountSaveLabel">Hesap aç</button><button type="button" class="btn btn-link btn-sm" onclick="resetAccountForm()">Yeni hesap</button></div>
+                            </form>
                             <div id="accountsLoader" class="text-center py-3"><div class="spinner-border"></div></div>
                             <div id="accountsContainer" class="row g-3"></div>
                         </div>
@@ -348,7 +255,7 @@
                 </div>
                 <div class="modal-footer justify-content-between">
                     <button class="btn btn-outline-danger" onclick="deleteCustomer()">
-                        <i class="fas fa-trash-alt me-1"></i> Kullanıcıyı Sil
+                        <i class="fas fa-trash-alt me-1"></i> Kullanıcıyı Sil / Kapat
                     </button>
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Kapat</button>
                 </div>
@@ -356,49 +263,44 @@
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="bank-ui.js?v=3"></script>
+    <script src="bank.js"></script>
     <script>
-        // --- AUTH CHECK ---
-        const userStr = localStorage.getItem('user');
-        if (!userStr) {
-            window.location.href = 'index.html';
-        } else {
-            const currentUser = JSON.parse(userStr);
-            const role = (currentUser.Rol || currentUser.rol || '').trim().toUpperCase();
-            document.getElementById('adminRoleBadge').textContent = role;
-            
-            if(role !== 'ADMIN' && role !== 'PATRON') {
-                alert(`YETKİSİZ GİRİŞ!\nRolünüz: ${role}\nGiriş yetkisi: ADMIN veya PATRON`);
-                localStorage.removeItem('user');
-                window.location.href = 'index.html';
-            }
-        }
-
         // --- GLOBAL VARS ---
         let selectedCustomerId = null;
+        let branches = [], customerAccounts = [];
         let dashboardChart = null;
 
         // --- INIT ---
-        window.onload = function() {
-            fetchStats();
-            initChart();
-            fetchCustomers();
+        window.onload = async function() {
+            const res = await bankFetch('/api/Auth/me');
+            if (!res.ok) return;
+            const user = await res.json();
+            if (user.rol !== 'ADMIN' && user.rol !== 'PATRON') { location.replace('dashboard.html'); return; }
+            document.getElementById('adminRoleBadge').textContent = user.rol === 'PATRON' ? 'Patron' : 'Yönetici';
+            fetchStats(); initChart(); fetchCustomers();
         };
 
-        function showSection(sectionId) {
+        function showSection(sectionId, link, e) {
+            e?.preventDefault();
+            const pages={dashboard:["Genel Bakış","Banka genelindeki müşteri, bakiye ve işlem istatistikleri."],customers:["Müşteriler","Müşteri kayıtlarını, hesaplarını ve kullanıcı yetkilerini yönetin."],branches:["Şubeler","Banka şubelerini ekleyin, düzenleyin ve yönetin."],risk:["Risk Masası","Sistem tarafından kaydedilen şüpheli işlemleri inceleyin."]};
+            document.getElementById("pageTitle").textContent=pages[sectionId][0];
+            document.getElementById("pageSubtitle").textContent=pages[sectionId][1];
             document.querySelectorAll('.main-content > div[id^="section-"]').forEach(el => el.style.display = 'none');
             document.getElementById('section-' + sectionId).style.display = 'block';
             
             document.querySelectorAll('.sidebar .nav-link').forEach(el => el.classList.remove('active'));
-            event.target.closest('.nav-link').classList.add('active');
+            (link || document.querySelector('[data-section='+sectionId+']'))?.classList.add('active');
+            if(sectionId === 'dashboard') fetchStats();
 
             if(sectionId === 'risk') fetchRiskLogs();
+            if(sectionId === 'branches') fetchBranches();
         }
 
         // --- STATS & CHART ---
         async function fetchStats() {
             try {
-                const res = await fetch('/api/Musterilers/Istatistik');
+                const res = await bankFetch('/api/Musterilers/Istatistik');
                 const data = await res.json();
                 
                 document.getElementById('statTotalUser').textContent = data.toplamMusteri;
@@ -428,7 +330,7 @@
 
             try {
                 // Backend'den verileri çek
-                const res = await fetch('/api/IslemHareketleri/GunlukIslemHacmi');
+                const res = await bankFetch('/api/IslemHareketleri/GunlukIslemHacmi');
                 if(res.ok) {
                     const apiData = await res.json();
                     apiData.forEach(item => {
@@ -478,8 +380,8 @@
         // --- CUSTOMERS ---
         async function fetchCustomers(term = '') {
             try {
-                const url = term ? `/api/Musterilers/Ara?term=${term}` : '/api/Musterilers';
-                const res = await fetch(url);
+                const url = term ? `/api/Musterilers/Ara?term=${encodeURIComponent(term)}` : '/api/Musterilers';
+                const res = await bankFetch(url);
                 const customers = await res.json();
                 renderCustomers(customers);
             } catch(e) { console.error(e); }
@@ -493,17 +395,18 @@
         function renderCustomers(list) {
             const tbody = document.getElementById('customerTableBody');
             tbody.innerHTML = '';
+            if(!list.length) tbody.innerHTML='<tr><td colspan="6" class="empty">Müşteri bulunamadı.</td></tr>';
             list.forEach(c => {
                 const tr = document.createElement('tr');
                 tr.onclick = (e) => { if(!e.target.closest('button')) openCustomerDetail(c); };
                 tr.innerHTML = `
                     <td class="ps-4 fw-bold text-muted">#${c.musteriId}</td>
-                    <td>${c.tcKimlikNo}</td>
-                    <td><span class="fw-bold text-dark">${c.ad} ${c.soyad}</span></td>
-                    <td><span class="badge ${c.rol === 'ADMIN' ? 'bg-dark' : (c.rol === 'PATRON' ? 'bg-warning text-dark' : 'bg-info')}">${c.rol || 'MUSTERI'}</span></td>
+                    <td>${escapeHtml(c.tcKimlikNo)}</td>
+                    <td><span class="fw-bold text-dark">${escapeHtml(c.ad)} ${escapeHtml(c.soyad)} ${c.aktifMi ? "" : "(Kapalı)"}</span></td>
+                    <td><span class="badge ${c.rol === 'ADMIN' ? 'bg-dark' : (c.rol === 'PATRON' ? 'bg-warning text-dark' : 'bg-info')}">${escapeHtml(c.rol || 'MUSTERI')}</span></td>
                     <td class="text-muted small">${new Date(c.kayitTarihi).toLocaleDateString()}</td>
                     <td class="text-end pe-4">
-                        <button class="btn btn-sm btn-outline-primary" onclick="openCustomerDetailById(${c.musteriId})"><i class="fas fa-eye"></i></button>
+                        <button class="btn btn-sm btn-outline-primary" onclick="openCustomerDetailById(${c.musteriId})"><i class="fas fa-eye"></i> Yönet</button>
                     </td>
                 `;
                 tbody.appendChild(tr);
@@ -521,11 +424,11 @@
                 tcKimlikNo: document.getElementById('newTc').value,
                 ad: document.getElementById('newAd').value,
                 soyad: document.getElementById('newSoyad').value,
-                sifre: document.getElementById('newSifre').value || document.getElementById('newTc').value,
+                sifre: document.getElementById('newSifre').value,
                 rol: document.getElementById('newRol').value
             };
             try {
-                const res = await fetch('/api/Musterilers', {
+                const res = await bankFetch('/api/Musterilers', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(data)
@@ -542,7 +445,10 @@
         // --- DETAIL & ROLE UPDATE ---
         async function openCustomerDetail(c) {
             selectedCustomerId = c.musteriId;
-            document.getElementById('detailModalTitle').textContent = `${c.ad} ${c.soyad} (#${c.musteriId})`;
+            document.getElementById("editCustomerAd").value=c.ad;
+            document.getElementById("editCustomerSoyad").value=c.soyad;
+            await loadBranchOptions(); resetAccountForm();
+            document.getElementById('detailModalTitle').textContent = `${escapeHtml(c.ad)} ${escapeHtml(c.soyad)} (#${c.musteriId})`;
             
             // Set Role Dropdown
             document.getElementById('editUserRole').value = (c.rol || 'MUSTERI').toUpperCase();
@@ -557,7 +463,7 @@
         }
 
         function openCustomerDetailById(id) {
-             fetch(`/api/Musterilers/${id}`).then(r=>r.json()).then(c => openCustomerDetail(c));
+             bankFetch(`/api/Musterilers/${id}`).then(r=>r.json()).then(c => openCustomerDetail(c));
         }
 
         async function updateUserRole() {
@@ -567,7 +473,7 @@
             if(!confirm(`Bu kullanıcının yetkisini '${newRole}' olarak değiştirmek istiyor musunuz?`)) return;
 
             try {
-                const res = await fetch(`/api/Musterilers/${selectedCustomerId}/Rol`, {
+                const res = await bankFetch(`/api/Musterilers/${selectedCustomerId}/Rol`, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(newRole)
@@ -590,25 +496,29 @@
             container.innerHTML = '';
 
             try {
-                const res = await fetch(`/api/Hesaplars/Musteri/${id}`);
+                const res = await bankFetch(`/api/Hesaplars/Musteri/${id}`);
                 loader.style.display = 'none';
                 if(res.status === 404) {
                     container.innerHTML = '<div class="alert alert-warning w-100">Hesap bulunamadı.</div>'; return;
                 }
                 const accounts = await res.json();
+                customerAccounts = accounts;
+                if (!accounts.length) container.innerHTML = '<p class="text-muted">Henüz hesap yok.</p>';
                 accounts.forEach(acc => {
                     const html = `
                     <div class="col-md-6">
                         <div class="card h-100 border-secondary">
                             <div class="card-body">
                                 <div class="d-flex justify-content-between">
-                                     <h6 class="fw-bold text-dark">${acc.hesapNo}</h6>
+                                     <h6 class="fw-bold text-dark">${escapeHtml(acc.hesapNo)} ${acc.aktifMi ? "" : "(Kapalı)"}</h6>
                                      <small class="text-muted">#${acc.hesapId}</small>
                                 </div>
                                 <h3 class="my-3 text-primary">₺${acc.bakiye}</h3>
+                                <p class="small text-muted mb-2">${escapeHtml(acc.hesapAdi)} · ${escapeHtml(acc.sube?.subeAdi || 'Şube ' + acc.subeId)}</p>
                                 <div class="text-end">
-                                    <button class="btn btn-sm btn-outline-danger" onclick="deleteAccount(${acc.hesapId})">
-                                        <i class="fas fa-trash"></i> Sil
+                                    <button class="btn btn-sm btn-outline-primary" onclick="editAccount(${acc.hesapId})" ${acc.aktifMi ? "" : "disabled"}>Düzenle</button>
+                                    <button class="btn btn-sm btn-outline-danger" onclick="deleteAccount(${acc.hesapId})" ${acc.aktifMi ? "" : "disabled"}>
+                                        <i class="fas fa-trash"></i> Sil / Kapat
                                     </button>
                                 </div>
                             </div>
@@ -620,10 +530,10 @@
         }
 
         async function deleteAccount(hesapId) {
-            if(!confirm("Hesabı silmek istediğinize emin misiniz?")) return;
+            if(!confirm("Hesabı kapatmak istediğinize emin misiniz?")) return;
             try {
-                const res = await fetch(`/api/Hesaplars/${hesapId}`, { method: 'DELETE' });
-                if(res.ok) { alert("Silindi."); fetchCustomerAccounts(selectedCustomerId); fetchStats(); }
+                const res = await bankFetch(`/api/Hesaplars/${hesapId}`, { method: 'DELETE' });
+                if(res.ok) { alert("Kapatıldı."); fetchCustomerAccounts(selectedCustomerId); fetchStats(); } else alert(await res.text());
             } catch(e) { console.error(e); }
         }
 
@@ -631,37 +541,59 @@
              const tbody = document.getElementById('historyTableBody');
              tbody.innerHTML = '<tr><td colspan="3">Yükleniyor...</td></tr>';
              try {
-                const res = await fetch(`/api/IslemHareketleri/Musteri/${id}`);
+                const res = await bankFetch(`/api/IslemHareketleri/Musteri/${id}`);
                 if(!res.ok) { tbody.innerHTML = '<tr><td colspan="3">İşlem yok.</td></tr>'; return; }
                 const data = await res.json();
                 tbody.innerHTML = '';
                 data.forEach(x => {
-                    tbody.insertAdjacentHTML('beforeend', `<tr><td>${new Date(x.tarih).toLocaleDateString()}</td><td>${x.aciklama}</td><td>₺${x.miktar}</td></tr>`);
+                    tbody.insertAdjacentHTML('beforeend', `<tr><td>${new Date(x.tarih).toLocaleDateString()}</td><td>${escapeHtml(x.aciklama)}</td><td>₺${x.miktar}</td></tr>`);
                 });
              } catch(e) { console.error(e); }
         }
 
         async function deleteCustomer() {
-            if(!confirm("Kullanıcıyı silmek istediğinize emin misiniz?")) return;
+            if(!confirm("Kullanıcıyı kapatmak istediğinize emin misiniz?")) return;
             try {
-                const res = await fetch(`/api/Musterilers/${selectedCustomerId}`, { method: 'DELETE' });
+                const res = await bankFetch(`/api/Musterilers/${selectedCustomerId}`, { method: 'DELETE' });
                 if(res.ok) { 
-                    alert("Silindi."); 
+                    alert("Kapatıldı."); 
                     bootstrap.Modal.getInstance(document.getElementById('customerDetailModal')).hide();
                     fetchCustomers();
                     fetchStats();
-                } else alert("Hata! Önce hesapları silin.");
+                } else alert("Önce tüm hesapları kapatın.");
             } catch(e) { console.error(e); }
         }
 
+        async function checkedFetch(url, options={}) {
+            const res=await bankFetch(url,options); if(!res.ok) throw Error((await res.text()) || 'İşlem başarısız ('+res.status+')'); return res;
+        }
+        function sendJson(method,data){return {method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)};}
+        function resetBranchForm(){document.getElementById('branchForm').reset();document.getElementById('branchId').value='';document.getElementById('branchFormTitle').textContent='Yeni şube ekle';document.getElementById('branchSave').textContent='+ Şube ekle';document.getElementById('branchStatus').textContent='';}
+        async function fetchBranches(){
+            try{branches=await (await checkedFetch('/api/Subeler')).json();
+            const body=document.getElementById('branchesBody'); body.innerHTML='';
+            document.getElementById("branchCount").textContent=branches.length+" şube";
+            if(!branches.length)body.innerHTML='<tr><td colspan="5" class="empty">Henüz şube kaydı yok.</td></tr>';
+            for(const b of branches){body.insertAdjacentHTML('beforeend',`<tr><td>${b.subeId}</td><td>${escapeHtml(b.subeKodu)}</td><td>${escapeHtml(b.subeAdi)}</td><td>${escapeHtml(b.adres)}</td><td><div class="cell-actions"><button class="btn btn-sm btn-outline-primary" onclick="editBranch(${b.subeId})">Düzenle</button> <button class="btn btn-sm btn-outline-danger" onclick="deleteBranch(${b.subeId})">Sil</button></div></td></tr>`);}
+            }catch(e){alert(e.message);}
+        }
+        function editBranch(id){const b=branches.find(x=>x.subeId===id);if(!b)return;document.getElementById('branchId').value=id;document.getElementById('branchCode').value=b.subeKodu;document.getElementById('branchName').value=b.subeAdi;document.getElementById('branchAddress').value=b.adres;document.getElementById('branchFormTitle').textContent='Şubeyi düzenle';document.getElementById('branchSave').textContent='Değişiklikleri kaydet';document.getElementById('branchCode').focus();}
+        document.getElementById('branchForm').addEventListener('submit',async e=>{e.preventDefault();const id=document.getElementById('branchId').value;try{await checkedFetch('/api/Subeler'+(id?'/'+id:''),sendJson(id?'PUT':'POST',{subeKodu:document.getElementById('branchCode').value,subeAdi:document.getElementById('branchName').value,adres:document.getElementById('branchAddress').value}));resetBranchForm();document.getElementById("branchStatus").textContent="Şube kaydedildi.";fetchBranches();}catch(e){alert(e.message);}});
+        async function deleteBranch(id){if(!confirm('Bağlantısız şube silinsin mi?'))return;try{await checkedFetch('/api/Subeler/'+id,{method:'DELETE'});resetBranchForm();fetchBranches();}catch(e){alert(e.message);}}
+        document.getElementById('customerEditForm').addEventListener('submit',async e=>{e.preventDefault();try{const ad=document.getElementById('editCustomerAd').value,soyad=document.getElementById('editCustomerSoyad').value;await checkedFetch('/api/Musterilers/'+selectedCustomerId,sendJson('PUT',{ad,soyad}));document.getElementById('detailModalTitle').textContent=ad+' '+soyad+' (#'+selectedCustomerId+')';fetchCustomers();alert('Müşteri güncellendi.');}catch(e){alert(e.message);}});
+        async function loadBranchOptions(){const b=await (await checkedFetch('/api/Subeler')).json();const select=document.getElementById('accountBranch');select.replaceChildren();for(const item of b){const o=new Option(item.subeKodu+' - '+item.subeAdi,item.subeId);select.add(o);}}
+        function resetAccountForm(){document.getElementById('editAccountId').value='';document.getElementById('accountName').value='Vadesiz Hesap';document.getElementById('accountSaveLabel').textContent='Hesap aç';}
+        function editAccount(id){const a=customerAccounts.find(x=>x.hesapId===id);if(!a)return;document.getElementById('editAccountId').value=id;document.getElementById('accountName').value=a.hesapAdi;document.getElementById('accountBranch').value=a.subeId;document.getElementById('accountSaveLabel').textContent='Güncelle';}
+        document.getElementById('accountForm').addEventListener('submit',async e=>{e.preventDefault();const id=document.getElementById('editAccountId').value;try{await checkedFetch('/api/Hesaplars'+(id?'/'+id:''),sendJson(id?'PUT':'POST',{musteriId:selectedCustomerId,hesapAdi:document.getElementById('accountName').value,subeId:Number(document.getElementById('accountBranch').value)}));resetAccountForm();fetchCustomerAccounts(selectedCustomerId);fetchStats();}catch(e){alert(e.message);}});
         // --- RISK LOGS ---
         async function fetchRiskLogs() {
              const tbody = document.getElementById('riskTableBody');
              tbody.innerHTML = '<tr><td colspan="4">Yükleniyor...</td></tr>';
              try {
-                 const res = await fetch('/api/RiskMasasi');
+                 const res = await bankFetch('/api/RiskMasasi');
                  const logs = await res.json();
                  tbody.innerHTML = '';
+                 if(!logs.length) tbody.innerHTML='<tr><td colspan="4" class="empty">Kaydedilmiş risk olayı yok.</td></tr>';
                  logs.forEach(l => {
                      // Hesap ID null ise "Silinmiş" etiketi göster
                      const hesapGosterim = l.hesapId 
@@ -672,15 +604,13 @@
                         <tr>
                             <td class="ps-3">${l.riskId}</td>
                             <td>${hesapGosterim}</td>
-                            <td class="text-danger fw-bold">${l.supheliOlay}</td>
+                            <td class="${l.uyariMi ? "text-danger" : "text-muted"} fw-bold">${escapeHtml(l.supheliOlay)}</td>
                             <td>${new Date(l.olayTarihi).toLocaleString()}</td>
                         </tr>
                      `);
                  });
              } catch(e) { console.error(e); }
         }
-
-        function logout() { localStorage.removeItem('user'); window.location.href = 'index.html'; }
     </script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace BankBackend.Models;
@@ -8,6 +8,9 @@ public partial class Hesaplar
     public int HesapId { get; set; }
 
     public int MusteriId { get; set; }
+    public int SubeId { get; set; }
+    public string HesapAdi { get; set; } = "Vadesiz Hesap";
+    public Subeler? Sube { get; set; }
 
     public string HesapNo { get; set; } = null!;
 

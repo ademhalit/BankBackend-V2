@@ -4,100 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BankBackend - Panel</title>
-    <!-- Bootstrap CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <!-- Google Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
-    <!-- FontAwesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-    <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
-    <style>
-        body {
-            font-family: 'Poppins', sans-serif;
-            background-color: #f4f7f6;
-        }
-        .sidebar {
-            height: 100vh;
-            width: 250px;
-            position: fixed;
-            top: 0;
-            left: 0;
-            background: #2c3e50;
-            color: white;
-            padding-top: 20px;
-        }
-        .sidebar a {
-            padding: 15px 25px;
-            text-decoration: none;
-            font-size: 16px;
-            color: #b8c7ce;
-            display: block;
-            transition: 0.3s;
-        }
-        .sidebar a:hover, .sidebar a.active {
-            color: white;
-            background: #34495e;
-            border-left: 4px solid #3498db;
-        }
-        .sidebar-header {
-            text-align: center;
-            padding-bottom: 20px;
-            border-bottom: 1px solid #34495e;
-            margin-bottom: 20px;
-        }
-        .main-content {
-            margin-left: 250px;
-            padding: 30px;
-        }
-        .card {
-            border: none;
-            border-radius: 10px;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
-            margin-bottom: 20px;
-        }
-        .card-header {
-            background: white;
-            border-bottom: 1px solid #eee;
-            font-weight: 600;
-            padding: 15px 20px;
-            border-radius: 10px 10px 0 0 !important;
-        }
-        .balance-card {
-            background: linear-gradient(135deg, #3498db, #8e44ad);
-            color: white;
-        }
-        .balance-amount {
-            font-size: 2rem;
-            font-weight: bold;
-        }
-        .modal-header {
-            background: #3498db;
-            color: white;
-        }
-        .btn-transfer {
-            background: #3498db;
-            color: white;
-        }
-        .btn-transfer:hover {
-            background: #2980b9;
-            color: white;
-        }
-        .chart-container {
-            position: relative; 
-            height: 250px; 
-            width: 100%;
-        }
-    </style>
+    <link rel="stylesheet" href="bank-ui.css?v=3">
 </head>
-<body>
+<body class="customer-page">
 
     <!-- Sidebar -->
     <div class="sidebar">
-        <div class="sidebar-header">
-            <h4><i class="fas fa-university me-2"></i>BankApp</h4>
-        </div>
+        <div class="sidebar-header"><div class="brand"><span class="brand-mark">B</span><div>BankBackend<small>İnternet bankacılığı</small></div></div></div><div class="nav-caption">Hesabım</div>
         <a href="#" class="active"><i class="fas fa-home me-2"></i>Ana Sayfa</a>
         <a href="#" onclick="showTransferModal()"><i class="fas fa-exchange-alt me-2"></i>Para Transferi</a>
         <a href="#" onclick="logout()"><i class="fas fa-sign-out-alt me-2"></i>Çıkış Yap</a>
@@ -105,10 +18,7 @@
 
     <!-- Main Content -->
     <div class="main-content">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <h2 id="welcomeMsg">Hoşgeldiniz</h2>
-            <span class="badge bg-success p-2" id="userRole">Müşteri</span>
-        </div>
+        <header class="page-head"><div><h2 id="welcomeMsg">Hoş geldiniz</h2><p>Hesaplarınız ve günlük bankacılık işlemleriniz.</p></div><span class="role-pill" id="userRole">Müşteri</span></header>
 
         <!-- Accounts Header -->
         <div class="d-flex justify-content-between align-items-center mb-3">
@@ -132,7 +42,7 @@
             <div class="col-md-8">
                 <h5 class="mb-3 text-muted">Son İşlemler</h5>
                 <div class="card h-100">
-                    <div class="card-body">
+                    <div class="card-body p-0 table-responsive">
                         <table class="table table-hover">
                             <thead>
                                 <tr>
@@ -234,26 +144,27 @@
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="bank-ui.js?v=3"></script>
+    <script src="bank.js"></script>
     <script>
-        const userStr = localStorage.getItem('user');
-        if (!userStr) window.location.href = 'index.html';
-        const user = JSON.parse(userStr);
-        document.getElementById('welcomeMsg').textContent = `Hoşgeldiniz, ${user.ad} ${user.soyad}`;
-        document.getElementById('userRole').textContent = user.rol || 'Müşteri';
-
+        let user;
         let myAccounts = [];
         let myChart = null;
 
-        window.onload = function() {
-            fetchAccounts();
-            fetchTransactions();
+        window.onload = async function() {
+            const res = await bankFetch('/api/Auth/me');
+            if (!res.ok) return;
+            user = await res.json();
+            if (user.rol === 'ADMIN' || user.rol === 'PATRON') { location.replace('admin_dashboard.html'); return; }
+            document.getElementById('welcomeMsg').textContent = 'Hoş geldiniz, ' + user.ad + ' ' + user.soyad;
+            document.getElementById('userRole').textContent = 'Müşteri';
+            await fetchAccounts(); await fetchTransactions();
         };
 
         // --- HESAPLAR ---
         async function fetchAccounts() {
             try {
-                const response = await fetch(`/api/Hesaplars/Musteri/${user.musteriId}`);
+                const response = await bankFetch(`/api/Hesaplars/Musteri/${user.musteriId}`);
                 if(!response.ok) {
                    if(response.status === 404) myAccounts = [];
                    else throw new Error("Veri çekilemedi");
@@ -271,20 +182,20 @@
         function renderAccounts() {
             const container = document.getElementById('accountsList');
             container.innerHTML = '';
-            if (!myAccounts || myAccounts.length === 0) {
+            if (!myAccounts || !myAccounts.some(a=>a.aktifMi)) {
                 container.innerHTML = '<div class="col-12"><div class="alert alert-info">Henüz bir hesabınız bulunmuyor.</div></div>';
                 return;
             }
-            myAccounts.forEach(acc => {
+            myAccounts.filter(acc => acc.aktifMi).forEach(acc => {
                 const html = `
                 <div class="col-md-4">
                     <div class="card balance-card">
                         <div class="card-body">
-                            <h6 class="card-title opacity-75">Hesap No: ${acc.hesapNo}</h6>
+                            <h6 class="card-title opacity-75">${escapeHtml(acc.hesapAdi || "Vadesiz Hesap")}</h6><small>${escapeHtml(acc.hesapNo)} · ${escapeHtml(acc.sube?.subeAdi || "Şube " + acc.subeId)}</small>
                             <div class="d-flex justify-content-between align-items-center mt-3 mb-3">
                                 <div>
                                     <small class="d-block opacity-75">Bakiye</small>
-                                    <span class="balance-amount">₺${acc.bakiye}</span>
+                                    <span class="balance-amount">${Number(acc.bakiye).toLocaleString("tr-TR",{style:"currency",currency:"TRY"})}</span>
                                 </div>
                                 <i class="fas fa-wallet fa-2x opacity-50"></i>
                             </div>
@@ -304,7 +215,7 @@
         // --- İŞLEM GEÇMİŞİ & GRAFİK ---
         async function fetchTransactions() {
             try {
-                const response = await fetch(`/api/IslemHareketleri/Musteri/${user.musteriId}`);
+                const response = await bankFetch(`/api/IslemHareketleri/Musteri/${user.musteriId}`);
                 if (!response.ok) return;
                 const transactions = await response.json();
                 renderTransactions(transactions);
@@ -361,7 +272,7 @@
                 const html = `
                     <tr>
                         <td>${dateStr}</td>
-                        <td>${description}</td>
+                        <td>${escapeHtml(description)}</td>
                         <td class="${colorClass} fw-bold">${sign}₺${trx.miktar}</td>
                         <td><span class="badge ${colorClass === 'text-success' ? 'bg-success' : (colorClass === 'text-danger' ? 'bg-danger' : 'bg-primary')}">${colorClass === 'text-success' ? 'Giriş' : (colorClass === 'text-danger' ? 'Çıkış' : 'Transfer')}</span></td>
                     </tr>
@@ -457,12 +368,11 @@
         // --- AKSİYONLAR ---
         async function createNewAccount() {
             if(!confirm("Yeni bir vadesiz hesap açmak istiyor musunuz?")) return;
-            const randomHesapNo = "TR" + Math.floor(10000000 + Math.random() * 90000000);
             try {
-                const res = await fetch('/api/Hesaplars', {
+                const res = await bankFetch('/api/Hesaplars', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ musteriId: user.musteriId, hesapNo: randomHesapNo, bakiye: 0 })
+                    body: JSON.stringify({ musteriId: user.musteriId })
                 });
                 if(res.ok) { alert("Hesap açıldı!"); fetchAccounts(); }
                 else alert("Hata!");
@@ -483,7 +393,7 @@
             const url = `${islemTuru === 'yatir' ? '/api/Hesaplars/ParaYatir' : '/api/Hesaplars/ParaCek'}?hesapId=${hesapId}&miktar=${miktar}`;
             
             try {
-                const res = await fetch(url, { method: 'POST' });
+                const res = await bankFetch(url, { method: 'POST' });
                 if(res.ok) {
                     alert("İşlem Başarılı!");
                     bootstrap.Modal.getInstance(document.getElementById('atmModal')).hide();
@@ -496,16 +406,16 @@
         function updateTransferDropdown() {
             const select = document.getElementById('gonderenHesapId');
             select.innerHTML = '';
-            myAccounts.forEach(acc => {
+            myAccounts.filter(acc=>acc.aktifMi).forEach(acc => {
                 const opt = document.createElement('option');
                 opt.value = acc.hesapId;
-                opt.textContent = `${acc.hesapNo} (₺${acc.bakiye})`;
+                opt.textContent = `${escapeHtml(acc.hesapNo)} (₺${acc.bakiye})`;
                 select.appendChild(opt);
             });
         }
 
         function showTransferModal() {
-            if(!myAccounts.length) { alert("Hesabınız yok!"); return; }
+            if(!myAccounts.some(a => a.aktifMi)) { alert("Hesabınız yok!"); return; }
             new bootstrap.Modal(document.getElementById('transferModal')).show();
         }
 
@@ -518,22 +428,20 @@
             if(!gonderenId || !aliciId || !miktar) { alert("Alanları doldurun"); return; }
 
             try {
-                const res = await fetch('/api/Transfer/yap', {
+                const res = await bankFetch('/api/Transfer/yap', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ gonderenId: parseInt(gonderenId), aliciId: parseInt(aliciId), miktar: parseFloat(miktar) })
+                    body: JSON.stringify({ gonderenId: parseInt(gonderenId), aliciId: parseInt(aliciId), miktar: parseFloat(miktar), aciklama })
                 });
 
                 if(res.ok) { alert("Transfer başarılı!"); location.reload(); }
                 else {
                     let errMsg = "Hata";
-                    try { const j = await res.json(); errMsg = j.Detay || j.Hata; } catch { errMsg = await res.text(); }
+                    try { const j = await res.json(); errMsg = j.detay || j.hata || j.title || "İşlem başarısız"; } catch { errMsg = await res.text(); }
                     alert(errMsg);
                 }
             } catch (e) { console.error(e); alert("Hata"); }
         }
-
-        function logout() { localStorage.removeItem('user'); window.location.href = 'index.html'; }
     </script>
 </body>
 </html>

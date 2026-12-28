@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace BankBackend.Models;
@@ -13,7 +13,9 @@ public partial class Musteriler
 
     public string TcKimlikNo { get; set; } = null!;
 
+    [System.Text.Json.Serialization.JsonIgnore]
     public string Sifre { get; set; } = null!;
+    public bool AktifMi { get; set; } = true;
 
     public string? Rol { get; set; }
 

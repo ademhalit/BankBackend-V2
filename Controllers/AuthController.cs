@@ -1,103 +1,56 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 using BankBackend.Data;
 using BankBackend.Models;
+using BankBackend.Security;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace BankBackend.Controllers
+namespace BankBackend.Controllers;
+
+public record LoginModel(string TcKimlikNo, string Sifre);
+[Route("api/[controller]")]
+[ApiController]
+[Authorize]
+public class AuthController(BankDbContext context, IPasswordHasher<Musteriler> hasher) : ControllerBase
 {
-    // Giriş Modeli
-    public class LoginModel
+    [AllowAnonymous, EnableRateLimiting("login"), HttpPost("giris")]
+    public async Task<IActionResult> GirisYap(LoginModel model)
     {
-        public string TcKimlikNo { get; set; }
-        public string Sifre { get; set; }
+        if (model.TcKimlikNo?.Length != 11 || !model.TcKimlikNo.All(char.IsAsciiDigit) || string.IsNullOrEmpty(model.Sifre) || model.Sifre.Length > 128)
+            return Unauthorized("Kimlik veya parola hatali.");
+        var user = await context.Musterilers.SingleOrDefaultAsync(m => m.TcKimlikNo == model.TcKimlikNo && m.AktifMi);
+        if (user is null || !BankIdentity.ValidRole(user.Rol)) return Unauthorized("Kimlik veya parola hatali.");
+        var stored = user.Sifre.Trim();
+        // Only legacy SHA256 demo hashes are migrated; no plaintext fallback.
+        bool legacy = stored.Length == 64 && stored.All(Uri.IsHexDigit);
+        PasswordVerificationResult result = PasswordVerificationResult.Failed;
+        if (legacy) {
+            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(model.Sifre))).ToLowerInvariant();
+            if (CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(hash), Encoding.ASCII.GetBytes(stored.ToLowerInvariant())))
+                result = PasswordVerificationResult.SuccessRehashNeeded;
+        } else {
+            try { result = hasher.VerifyHashedPassword(user, stored, model.Sifre); }
+            catch (FormatException) { }
+        }
+        if (result == PasswordVerificationResult.Failed) return Unauthorized("Kimlik veya parola hatali.");
+        if (result == PasswordVerificationResult.SuccessRehashNeeded) {
+            user.Sifre = hasher.HashPassword(user, model.Sifre);
+            await context.SaveChangesAsync();
+        }
+        await HttpContext.SignInAsync("BankDemo", BankIdentity.Principal(user));
+        return Ok(Profile(user));
     }
-
-    [Route("api/[controller]")]
-    [ApiController]
-    public class AuthController : ControllerBase
-    {
-        private readonly BankDbContext _context;
-
-        public AuthController(BankDbContext context)
-        {
-            _context = context;
-        }
-
-        [HttpPost("giris")]
-        public async Task<IActionResult> GirisYap([FromBody] LoginModel model)
-        {
-            if (string.IsNullOrEmpty(model.TcKimlikNo) || string.IsNullOrEmpty(model.Sifre))
-            {
-                return BadRequest("TC Kimlik ve Şifre boş olamaz.");
-            }
-
-            var kullanici = await _context.Musterilers.FirstOrDefaultAsync(m => m.TcKimlikNo == model.TcKimlikNo);
-
-            if (kullanici == null)
-            {
-                return Unauthorized("Kullanıcı bulunamadı.");
-            }
-
-            string girilenSifreHash = ComputeSha256Hash(model.Sifre);
-            bool sifreDogruMu = false;
-            bool sifreGuncellenmeli = false;
-
-            string dbSifre = kullanici.Sifre?.Trim();
-
-            if (dbSifre == girilenSifreHash)
-            {
-                sifreDogruMu = true;
-            }
-            else if (dbSifre == model.Sifre)
-            {
-                sifreDogruMu = true;
-                sifreGuncellenmeli = true;
-            }
-
-            if (!sifreDogruMu)
-            {
-                return Unauthorized("Şifre hatalı.");
-            }
-
-            if (sifreGuncellenmeli)
-            {
-                try
-                {
-                    kullanici.Sifre = girilenSifreHash;
-                    await _context.SaveChangesAsync();
-                }
-                catch
-                {
-                    // Hata olsa bile girişi engellemiyoruz
-                }
-            }
-
-            return Ok(new
-            {
-                MusteriId = kullanici.MusteriId,
-                Ad = kullanici.Ad,
-                Soyad = kullanici.Soyad,
-                Rol = kullanici.Rol,
-                Mesaj = "Giriş Başarılı"
-            });
-        }
-
-        // Yardımcı Metod: SHA256 Hashleme
-        private static string ComputeSha256Hash(string rawData)
-        {
-            using (SHA256 sha256Hash = SHA256.Create())
-            {
-                byte[] bytes = sha256Hash.ComputeHash(Encoding.UTF8.GetBytes(rawData));
-
-                StringBuilder builder = new StringBuilder();
-                for (int i = 0; i < bytes.Length; i++)
-                {
-                    builder.Append(bytes[i].ToString("x2"));
-                }
-                return builder.ToString();
-            }
-        }
+    [HttpGet("me")]
+    public async Task<IActionResult> Me() {
+        var user = await context.Musterilers.AsNoTracking().SingleOrDefaultAsync(m => m.MusteriId == User.CustomerId() && m.AktifMi);
+        return user is null ? Unauthorized() : Ok(Profile(user));
     }
+    [HttpPost("cikis")]
+    public async Task<IActionResult> Cikis() { await HttpContext.SignOutAsync("BankDemo"); return NoContent(); }
+    private static object Profile(Musteriler m) => new { m.MusteriId, m.Ad, m.Soyad, m.Rol };
 }

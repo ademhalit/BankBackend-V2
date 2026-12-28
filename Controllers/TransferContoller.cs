@@ -1,86 +1,39 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using BankBackend.Data;
 using BankBackend.Models;
-using System;
-using System.Threading.Tasks;
+using BankBackend.Security;
+using System.Data;
+using Npgsql;
 
-namespace BankBackend.Controllers
+namespace BankBackend.Controllers;
+public record TransferRequest(int GonderenId, int AliciId, decimal Miktar, string? Aciklama);
+[Route("api/[controller]")]
+[ApiController, Authorize]
+public class TransferController(BankDbContext context) : ControllerBase
 {
-    // Request Modeli
-    public class TransferRequest
-    {
-        public int GonderenId { get; set; }
-        public int AliciId { get; set; }
-        public decimal Miktar { get; set; }
-        public string? Aciklama { get; set; }
-    }
-
-    [Route("api/[controller]")]
-    [ApiController]
-    public class TransferController : ControllerBase // Class adını düzelttim ama dosya adı aynı kalabilir
-    {
-        private readonly BankDbContext _context;
-
-        public TransferController(BankDbContext context)
-        {
-            _context = context;
-        }
-
-        [HttpPost("yap")]
-        public async Task<IActionResult> ParaTransferiYap([FromBody] TransferRequest request)
-        {
-            // 1. Validasyonlar
-            if (request.GonderenId == request.AliciId)
-                return BadRequest(new { Hata = "Kendinize transfer için 'Virman' kullanın veya farklı hesap seçin." });
-
-            if (request.Miktar <= 0)
-                return BadRequest(new { Hata = "Transfer miktarı 0'dan büyük olmalıdır." });
-
-            // TRANSACTION BAŞLATIYORUZ (Atomik İşlem)
-            using var transaction = await _context.Database.BeginTransactionAsync();
-
-            try
-            {
-                // 2. Hesapları Getir
-                var gonderenHesap = await _context.Hesaplars.FindAsync(request.GonderenId);
-                var aliciHesap = await _context.Hesaplars.FindAsync(request.AliciId);
-
-                if (gonderenHesap == null) throw new Exception("Gönderen hesap bulunamadı.");
-                if (aliciHesap == null) throw new Exception("Alıcı hesap bulunamadı.");
-
-                // 3. Bakiye Kontrolü
-                if (gonderenHesap.Bakiye < request.Miktar)
-                    throw new Exception("Yetersiz bakiye.");
-
-                // 4. Parayı Aktar
-                gonderenHesap.Bakiye -= request.Miktar;
-                aliciHesap.Bakiye += request.Miktar;
-
-                // 5. İşlem Kaydı (Log)
-                var islem = new IslemHareketleri
-                {
-                    GonderenHesapId = request.GonderenId,
-                    AliciHesapId = request.AliciId,
-                    Miktar = request.Miktar,
-                    IslemTarihi = DateTime.UtcNow,
-                    Aciklama = string.IsNullOrEmpty(request.Aciklama) ? "Para Transferi" : request.Aciklama
-                };
-
-                _context.IslemHareketleris.Add(islem);
-
-                // 6. Kaydet ve Onayla
-                await _context.SaveChangesAsync();
-                await transaction.CommitAsync();
-
-                return Ok(new { Mesaj = "Transfer başarıyla gerçekleşti.", YeniBakiye = gonderenHesap.Bakiye });
-            }
-            catch (Exception ex)
-            {
-                // Hata durumunda her şeyi geri al (Rollback)
-                await transaction.RollbackAsync();
-                return BadRequest(new { Hata = ex.Message });
-            }
-        }
+    [HttpPost("yap")]
+    public async Task<IActionResult> ParaTransferiYap(TransferRequest request) {
+        if (request.GonderenId == request.AliciId || !BankIdentity.ValidAmount(request.Miktar) || request.Aciklama?.Length > 100)
+            return BadRequest(new { Hata = "Gecersiz hesap, tutar veya aciklama." });
+        await using var tx = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        try {
+            var sender = await context.Hesaplars.FindAsync(request.GonderenId);
+            if (sender is null) return NotFound();
+            if (User.CustomerId() != sender.MusteriId) return Forbid();
+            var receiver = await context.Hesaplars.FindAsync(request.AliciId);
+            if (receiver is null) return NotFound(new { Hata = "Alici hesap bulunamadi." });
+            if (sender.AktifMi != true || receiver.AktifMi != true) return BadRequest(new { Hata = "Kapali hesapla transfer yapilamaz." });
+            if ((sender.Bakiye ?? 0) < request.Miktar) return BadRequest(new { Hata = "Yetersiz bakiye." });
+            if ((receiver.Bakiye ?? 0) + request.Miktar > 9999999999999.99m) return BadRequest(new { Hata = "Bakiye limiti asildi." });
+            var description = string.IsNullOrWhiteSpace(request.Aciklama) ? "Para Transferi" : request.Aciklama.Trim();
+            await context.Database.ExecuteSqlInterpolatedAsync($"CALL public.sp_paratransferi({request.GonderenId}, {request.AliciId}, {request.Miktar}, {description})");
+            var balance = await context.Hesaplars.AsNoTracking().Where(h=>h.HesapId==request.GonderenId).Select(h=>h.Bakiye).SingleAsync();
+            await tx.CommitAsync();
+            return Ok(new { Mesaj = "Transfer tamamlandi.", YeniBakiye = balance });
+        } catch (DbUpdateException) { return Conflict(new { Hata = "Islem kaydedilemedi. Bakiyeyi kontrol edin." }); }
+          catch (PostgresException) { return Conflict(new { Hata = "Islem tamamlanamadi. Bakiyeyi kontrol edin." }); }
     }
 }
+
