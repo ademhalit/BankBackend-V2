@@ -34,10 +34,22 @@ try {
             if ($LASTEXITCODE) { throw 'initdb failed.' }
         } finally { [IO.File]::Delete("$local\init.tmp") }
     }
-    $ctl=Start-Process -FilePath "$PgBin\pg_ctl.exe" -ArgumentList ('-D "{0}" -l "{1}\postgres.log" -o "-p {2} -h 127.0.0.1" -w start' -f $data,$local,$DbPort) -PassThru -WindowStyle Hidden
-    $ctl.WaitForExit()
-    if ($ctl.ExitCode -ne 0) { throw 'Database start failed. See .local/postgres.log.' }
-    $started=$true
+    # Reuse only the exact local demo cluster; never connect to another database
+    # that happens to occupy the configured port.
+    & "$PgBin\pg_isready.exe" -h 127.0.0.1 -p $DbPort -q
+    if ($LASTEXITCODE -eq 0) {
+        $runningDir = & "$PgBin\psql.exe" -X -w -h 127.0.0.1 -p $DbPort -U bankdemo -d postgres -At -c "SHOW data_directory;"
+        if ($LASTEXITCODE -ne 0 -or !$runningDir) { throw 'This port is occupied by another database. Choose a different DbPort.' }
+        $actualDir = [IO.Path]::GetFullPath(([string]$runningDir).Trim()).TrimEnd([char]92,[char]47)
+        $expectedDir = [IO.Path]::GetFullPath($data).TrimEnd([char]92,[char]47)
+        if (![string]::Equals($actualDir,$expectedDir,[StringComparison]::OrdinalIgnoreCase)) { throw 'This port is occupied by another database. Choose a different DbPort.' }
+        Write-Host 'Existing local demo PostgreSQL instance reused.'
+    } else {
+        $ctl=Start-Process -FilePath "$PgBin\pg_ctl.exe" -ArgumentList ('-D "{0}" -l "{1}\postgres.log" -o "-p {2} -h 127.0.0.1" -w start' -f $data,$local,$DbPort) -PassThru -WindowStyle Hidden
+        $ctl.WaitForExit()
+        if ($ctl.ExitCode -ne 0) { throw 'Database start failed. See .local/postgres.log.' }
+        $started=$true
+    }
     foreach ($file in 'db_setup.sql','database/migrations/001_security.sql','database/migrations/002_branches_crud.sql','database/demo.sql') {
         $marker=Join-Path $local ((Split-Path $file -Leaf)+'.done')
         if (!(Test-Path $marker)) {

@@ -63,3 +63,6 @@ Bu proje gerçek bankacılık için değildir. Sadece localhost ve yapay veriler
 - Transfer API'si `CALL public.sp_paratransferi(...)` cagirir; iki hesap bakiyesi ve islem kaydi tek transaction icinde guncellenir. Risk trigger'lari ayni transaction icinde calisir.
 - Mevcut demo icin `database/migrations/002_branches_crud.sql` otomatik uygulanir; onceki veriler korunur.
 - `Demo.ps1 -Check -DbPort 55483 -WebPort 5188` ayri bir demo kumesinde uc CRUD nesnesini, yetkilendirmeyi ve transfer butunlugunu sinar.
+
+## Sunum için isteğe bağlı PostgreSQL VIEW ve yetki örnekleri
+Yalnızca izole demo veritabanında, veritabanı sahibi ile database/sunum_view_yetki.sql dosyasını bir kez çalıştırın. Üç rapor görünümü ve iki NOLOGIN yetki rolü oluşturur. Uygulamanın C# oturum/rol yetkileri değişmez. pgAdmin Query Tool'da database/sunum_sorgulari.sql bölümlerini tek tek çalıştırarak tablo, görünüm, procedure, trigger ve GRANT/REVOKE sonuçlarını gösterin. CRUD örneği ROLLBACK kullanır.
